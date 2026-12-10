@@ -7,4 +7,4 @@ One HTML page that shows live GitHub analytics for your repositories: page views
 
 It calls the GitHub API straight from your browser. Traffic data needs a read-only token: create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with **Administration → Read-only** on the repos you want, paste it into the page, and press Refresh. The token is kept only in that browser's local storage and is sent only to `api.github.com`. Without a token the page shows public numbers only.
 
-GitHub keeps 14 days of traffic. Each visit saves the daily numbers in your browser, so the "saved history" chart grows the more often you open the page.
+GitHub keeps only 14 days of traffic. Each visit saves the daily numbers in your browser, so ranges longer than 14 days (the default is the last 30 days) fill in the more often you open the page. Days with nothing saved show in grey.

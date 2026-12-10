@@ -20,6 +20,7 @@
 --slate:light-dark(#2e6f8e,#6fb3d2);--slate2:light-dark(#9cc3d5,#3f6f86);--red2:light-dark(#f3a29e,#8c3a35);--up:light-dark(#1d7a46,#5fd08f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 .band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
 .band+.band{border-top:1px solid var(--rule)}
@@ -85,15 +86,23 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;background:var(--panel);
 </header>
 
 <section class="band" aria-labelledby="h-traffic">
-  <h2 id="h-traffic">Last 14 days</h2>
+  <h2 id="h-traffic">Last 30 days</h2>
+  <div class="controls" style="margin-top:4px">
+    <label>Date range<select id="range">
+      <option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30" selected>Last 30 days</option>
+      <option value="90">Last 90 days</option><option value="all">All saved data</option><option value="custom">Custom range…</option>
+    </select></label>
+    <label id="fromL" hidden>From<input type="date" id="from"></label>
+    <label id="toL" hidden>To<input type="date" id="to"></label>
+  </div>
   <div class="kpis" id="kpis"></div>
-  <div class="legend"><span><i style="background:var(--slate)"></i>Page views</span><span><i style="background:var(--red)"></i>Clones</span><span id="window">Hover a bar for unique counts · days in UTC</span></div>
+  <div class="legend"><span><i style="background:var(--slate)"></i>Page views</span><span><i style="background:var(--red)"></i>Clones</span><span><i style="background:var(--rule)"></i>No data saved</span><span id="window">Hover a bar for unique counts · days in UTC</span></div>
   <div class="fig"><svg id="daily" role="img" aria-label="Daily views and clones"></svg></div>
 </section>
 
 <section class="band cols">
-  <div><h2>Where visitors came from</h2><div id="refs"></div></div>
-  <div><h2>Most viewed pages</h2><div id="paths"></div></div>
+  <div><h2>Where visitors came from</h2><p class="note">GitHub’s last 14 days only.</p><div id="refs"></div></div>
+  <div><h2>Most viewed pages</h2><p class="note">GitHub’s last 14 days only.</p><div id="paths"></div></div>
 </section>
 
 <section class="band" aria-labelledby="h-cmp">
@@ -101,14 +110,19 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;background:var(--panel);
   <p class="note">Tick the repos to compare. Traffic numbers need a token with access to each repo.</p>
   <div class="chips" id="chips"></div>
   <div class="cols">
-    <div><div class="legend"><span><i style="background:var(--red)"></i>Clones, 14 days</span><span><i style="background:var(--slate)"></i>Views, 14 days</span></div><div class="fig sm"><svg id="cmpchart" role="img" aria-label="Views and clones per repository"></svg></div></div>
+    <div><div class="legend"><span><i style="background:var(--red)"></i>Clones</span><span><i style="background:var(--slate)"></i>Views</span><span id="cmprange">in the selected range</span></div><div class="fig sm"><svg id="cmpchart" role="img" aria-label="Views and clones per repository"></svg></div></div>
     <div class="scroll"><table class="stack" id="cmptable"></table></div>
   </div>
 </section>
 
 <section class="band cols">
   <div><h2>Stars, forks and releases</h2><div id="people"></div></div>
-  <div><h2>Your saved history</h2><p class="note">GitHub keeps only 14 days of traffic. Each visit saves the daily numbers in this browser, so this chart grows past 14 days the more often you open the page.</p><div class="fig sm"><svg id="hist" role="img" aria-label="Saved daily history"></svg></div></div>
+  <div><h2>About the data</h2><div class="panel">
+    <p>GitHub shares only the <b>last 14 days</b> of views and clones, usually ending a day or two before today.</p>
+    <p>Each time you open this page it saves those daily numbers in this browser, for every repo it loads. Ranges longer than 14 days are built from what was saved, so they fill in the more often you visit. Days with nothing saved show in grey, not as zero.</p>
+    <p id="coverage" class="note"></p>
+    <p class="note">Unique counts are per day as GitHub reports them; added up over a range they can count the same person more than once.</p>
+  </div></div>
 </section>
 
 <footer class="band">
@@ -147,27 +161,49 @@ async function gh(path,accept){
 const safe=p=>p.then(v=>v,e=>({__err:e.message}));
 const priv=(path,accept)=>token?safe(gh(path,accept)):Promise.resolve({__err:'needs token'});
 
-function days(n){const out=[],d=new Date();for(let i=n-1;i>=0;i--)out.push(new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()-i)).toISOString().slice(0,10));return out}
+const utc=dt=>dt.toISOString().slice(0,10);
+const addDays=(s,n)=>{const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return utc(d)};
+const todayUTC=()=>utc(new Date());
+function dateList(from,to){const out=[];if(!from||!to||from>to)return out;for(let d=from;d<=to&&out.length<1000;d=addDays(d,1))out.push(d);return out}
 function series(views,clones){
   const m={};
   for(const x of views?.views||[])(m[x.timestamp.slice(0,10)]??={v:0,vu:0,c:0,cu:0}),Object.assign(m[x.timestamp.slice(0,10)],{v:x.count,vu:x.uniques});
   for(const x of clones?.clones||[])(m[x.timestamp.slice(0,10)]??={v:0,vu:0,c:0,cu:0}),Object.assign(m[x.timestamp.slice(0,10)],{c:x.count,cu:x.uniques});
   return m;
 }
+// Saved daily history, per repo, in this browser only. GitHub's own numbers always win for the days it returns.
+function histOf(repo){try{const h=JSON.parse(store.get('ghi:hist:'+repo)||'{}');return h&&typeof h==='object'?h:{}}catch{return {}}}
+function saveHist(repo,m){const h=histOf(repo);for(const d in m)h[d]=m[d];store.set('ghi:hist:'+repo,JSON.stringify(h));return h}
 function niceMax(max){const raw=Math.max(1,max)/4,p=10**Math.floor(Math.log10(raw)),f=raw/p,s=(f<=1?1:f<=2?2:f<=5?5:10)*p;return Math.max(4,Math.ceil(s)*4)}
+
+// In-memory cache, so changing the range or ticking a repo doesn't refetch. Refresh clears it.
+const C=new Map();
+const memo=(k,f)=>{if(!C.has(k)){const p=f();C.set(k,p);p.catch(()=>C.delete(k))}return C.get(k)};
+
+function rangeDays(hist){
+  const v=$('#range').value,today=todayUTC();
+  $('#fromL').hidden=$('#toL').hidden=v!=='custom';
+  if(v==='custom')return dateList($('#from').value,$('#to').value);
+  if(v==='all'){const k=Object.keys(hist).sort();return dateList(k[0]||addDays(today,-13),today)}
+  return dateList(addDays(today,-(+v-1)),today);
+}
+const preset=()=>!['custom','all'].includes($('#range').value);
+const rangeTitle=D=>preset()?`Last ${D.length} days`:$('#range').value==='all'?`All saved data: ${short(D[0])} – ${short(D.at(-1))}`:`${short(D[0])} – ${short(D.at(-1))}`;
+const rangePhrase=D=>preset()?`in the last ${D.length} days`:`from ${short(D[0])} to ${short(D.at(-1))}`;
 
 function bars(svg,labels,sets,opts={}){
   const draw=()=>{
     const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
     const pad={l:40,r:8,t:12,b:opts.rot?64:28},iw=W-pad.l-pad.r,ih=H-pad.t-pad.b;
-    const top=niceMax(Math.max(0,...sets.flatMap(s=>s.vals)));
-    const gw=iw/Math.max(1,labels.length),bw=Math.max(2,Math.min(opts.rot?34:20,(gw*.72)/sets.length));
+    const top=niceMax(Math.max(0,...sets.flatMap(s=>s.vals.map(v=>v||0))));
+    const gw=iw/Math.max(1,labels.length),bw=Math.max(1.5,Math.min(opts.rot?34:20,(gw*.72)/Math.max(1,sets.length)));
     let g='';
     for(let i=0;i<=4;i++){const v=top*i/4,y=pad.t+ih-ih*v/top;g+=`<line class="grid" x1="${pad.l}" x2="${W-pad.r}" y1="${y}" y2="${y}"/><text class="ax" x="${pad.l-6}" y="${y+4}" text-anchor="end">${fmt(v)}</text>`}
-    const every=opts.rot?Math.max(1,Math.ceil(labels.length/Math.max(1,Math.floor(iw/40)))):Math.max(1,Math.ceil(labels.length/Math.max(1,Math.floor(iw/62))));
+    const every=Math.max(1,Math.ceil(labels.length/Math.max(1,Math.floor(iw/(opts.rot?40:62)))));
     labels.forEach((lb,i)=>{
-      const x0=pad.l+gw*i+(gw-bw*sets.length)/2;
-      sets.forEach((s,j)=>{const v=s.vals[i]||0,h=ih*v/top;g+=`<rect x="${x0+j*bw}" y="${pad.t+ih-h}" width="${Math.max(1,bw-2)}" height="${h}" fill="${s.color}"><title>${esc(opts.rot?lb:short(lb))} · ${esc(s.name)}: ${fmt(v)}${s.sub?` (${fmt(s.sub[i])} unique)`:''}</title></rect>`});
+      const x0=pad.l+gw*i+(gw-bw*sets.length)/2,tl=opts.rot?lb:short(lb);
+      if(sets.length&&sets.every(s=>s.vals[i]==null)){g+=`<rect x="${pad.l+gw*i+gw*.12}" y="${pad.t+ih-4}" width="${Math.max(1,gw*.76)}" height="4" fill="var(--rule)"><title>${esc(tl)} · no data saved</title></rect>`}
+      else sets.forEach((s,j)=>{const v=s.vals[i]||0,h=ih*v/top;g+=`<rect x="${x0+j*bw}" y="${pad.t+ih-h}" width="${Math.max(1,bw-(bw>4?2:.5))}" height="${h}" fill="${s.color}"><title>${esc(tl)} · ${esc(s.name)}: ${fmt(v)}${s.sub?` (${fmt(s.sub[i])} unique)`:''}</title></rect>`});
       if(i%every===0){const x=pad.l+gw*i+gw/2,t=opts.rot?(lb.length>14?lb.slice(0,13)+'…':lb):short(lb);
         g+=opts.rot?`<text class="ax" transform="translate(${x},${H-pad.b+14}) rotate(-35)" text-anchor="end">${esc(t)}</text>`:`<text class="ax" x="${x}" y="${H-8}" text-anchor="middle">${esc(t)}</text>`}
     });
@@ -176,9 +212,8 @@ function bars(svg,labels,sets,opts={}){
   };
   svg._ro?.disconnect();const ro=new ResizeObserver(draw);ro.observe(svg);svg._ro=ro;draw();
 }
-const hbars=(rows,unit)=>{if(!rows.length)return '<p class="empty">None in the last 14 days.</p>';const m=Math.max(...rows.map(r=>r.n));
+const hbars=(rows,unit)=>{if(!rows.length)return '<p class="empty">None in GitHub’s last 14 days.</p>';const m=Math.max(...rows.map(r=>r.n));
   return rows.map(r=>`<div class="hb"><span>${esc(r.label)}</span><span class="n">${fmt(r.n)} ${unit} · ${fmt(r.u)} unique</span><div class="bar"><i style="width:${(r.n/m*100).toFixed(1)}%"></i></div></div>`).join('')};
-function change(cur,prev){if(!prev&&!cur)return '<span class="chg">no change</span>';if(!prev)return '<span class="chg up">new this week</span>';const p=Math.round((cur-prev)/prev*100);return `<span class="chg ${p>=0?'up':'down'}">${p>=0?'▲':'▼'} ${Math.abs(p)}% vs prior 7 days</span>`}
 const setStatus=t=>{$('#status').textContent=t+(rate?` · API calls left this hour: ${rate.rem}/${rate.lim}`:'')};
 
 async function loadRepos(){
@@ -195,42 +230,49 @@ async function loadRepos(){
   $('#chips').innerHTML=repos.map(r=>`<label class="chip"><input type="checkbox" value="${esc(r)}" ${cmp.includes(r)?'checked':''}>${esc(r.split('/')[1])}</label>`).join('');
 }
 
-async function trafficOf(repo){
+const trafficOf=repo=>memo('t:'+repo,async()=>{
   const [info,views,clones]=await Promise.all([gh('repos/'+repo),priv(`repos/${repo}/traffic/views`),priv(`repos/${repo}/traffic/clones`)]);
-  return {repo,info,views,clones,locked:!!(views.__err||clones.__err)};
-}
+  const locked=!!(views.__err||clones.__err),m=series(views,clones);
+  return {repo,info,views,clones,locked,m,hist:locked?histOf(repo):saveHist(repo,m)};
+});
+const extrasOf=repo=>memo('x:'+repo,()=>Promise.all([priv(`repos/${repo}/traffic/popular/referrers`),priv(`repos/${repo}/traffic/popular/paths`),safe(gh(`repos/${repo}/stargazers?per_page=100`,'application/vnd.github.star+json')),safe(gh(`repos/${repo}/forks?per_page=100&sort=newest`)),safe(gh(`repos/${repo}/releases?per_page=100`))]));
+const totals=(H,D,k)=>D.reduce((a,d)=>a+(H[d]?.[k]||0),0);
+const covered=(H,D)=>D.filter(d=>H[d]!=null).length;
 
 async function renderPrimary(){
   const repo=$('#repo').value;if(!repo||!repo.includes('/'))return;
   store.set('ghi:repo',repo);
-  setStatus('Fetching '+repo+'…');
-  const t=await trafficOf(repo);
-  const [refs,paths,stars,forks,rels]=await Promise.all([priv(`repos/${repo}/traffic/popular/referrers`),priv(`repos/${repo}/traffic/popular/paths`),safe(gh(`repos/${repo}/stargazers?per_page=100`,'application/vnd.github.star+json')),safe(gh(`repos/${repo}/forks?per_page=100&sort=newest`)),safe(gh(`repos/${repo}/releases?per_page=100`))]);
-  const name=t.info.name,m=series(t.views,t.clones);
-  // Use GitHub's own 14-day window (it usually ends a day or two before today); fall back to the last 14 days.
-  const apiDays=Object.keys(m).sort(),D=apiDays.length?apiDays.slice(-14):days(14);
-  // history (this browser only)
-  let hist={};try{hist=JSON.parse(store.get('ghi:hist:'+repo)||'{}')||{}}catch{}
-  if(!t.locked){for(const d of apiDays)hist[d]=m[d];store.set('ghi:hist:'+repo,JSON.stringify(hist))}
-  const sum=(arr,k)=>arr.reduce((a,d)=>a+((m[d]||{})[k]||0),0),last=D.slice(-7),prev=D.slice(0,-7);
-  if(t.locked){
+  if(!C.has('t:'+repo))setStatus('Fetching '+repo+'…');
+  const t=await trafficOf(repo),[refs,paths,stars,forks,rels]=await extrasOf(repo);
+  const name=t.info.name,H=t.hist,D=rangeDays(H);
+  if(!D.length){setStatus('Pick a From date on or before the To date.');return}
+  const cov=covered(H,D),P=dateList(addDays(D[0],-D.length),addDays(D[0],-1)),pcov=covered(H,P),gw=Object.keys(t.m).sort();
+  const chg=k=>{const cur=totals(H,D,k),prev=totals(H,P,k);
+    if(!pcov)return '<span class="chg">no earlier data saved</span>';
+    if(!prev&&!cur)return '<span class="chg">no change</span>';
+    if(!prev)return `<span class="chg up">new vs previous ${D.length} days</span>`;
+    const p=Math.round((cur-prev)/prev*100);return `<span class="chg ${p>=0?'up':'down'}">${p>=0?'▲':'▼'} ${Math.abs(p)}% vs previous ${D.length} days</span>`};
+  $('#h-traffic').textContent=rangeTitle(D);
+  const gap=cov<D.length?` ${D.length-cov} of ${D.length} days have no saved data (grey).`:'';
+  if(t.locked&&!cov){
     $('#headline').textContent=`${name}: ${fmt(t.info.stargazers_count)} stars, ${fmt(t.info.forks_count)} forks`;
-    $('#lede').textContent=token?'GitHub refused traffic data for this token. Edit the token: set Repository access to “All repositories” (not “Public repositories”) and Administration → Read-only, then press Refresh.':'Add a read-only GitHub token to see views and clones. Public numbers are shown below.';
+    $('#lede').textContent=token?'GitHub refused traffic data for this token. Edit the token: set Repository access to “Only select repositories” (your public repos) and Administration → Read-only, then press Refresh.':'Add a read-only GitHub token to see views and clones. Public numbers are shown below.';
   }else{
-    $('#headline').textContent=`${name}: ${fmt(t.clones.count)} clones by ${fmt(t.clones.uniques)} people and ${fmt(t.views.count)} page views in 14 days`;
-    const peak=D.reduce((a,d)=>((m[d]?.c||0)+(m[d]?.v||0))>((m[a]?.c||0)+(m[a]?.v||0))?d:a,D[0]);
-    $('#lede').textContent=(m[peak]?.c||m[peak]?.v)?`Busiest day: ${short(peak)}, with ${fmt(m[peak].c)} clones and ${fmt(m[peak].v)} views. Last push ${short(t.info.pushed_at.slice(0,10))}.`:'No traffic recorded in the last 14 days.';
+    $('#headline').textContent=`${name}: ${fmt(totals(H,D,'c'))} clones and ${fmt(totals(H,D,'v'))} page views ${rangePhrase(D)}`;
+    const peak=D.reduce((a,d)=>((H[d]?.c||0)+(H[d]?.v||0))>((H[a]?.c||0)+(H[a]?.v||0))?d:a,D[0]);
+    $('#lede').textContent=((H[peak]?.c||H[peak]?.v)?`Busiest day: ${short(peak)}, with ${fmt(H[peak].c)} clones and ${fmt(H[peak].v)} views.`:'No traffic recorded in this range.')+gap;
   }
   const k=[
-    ['Page views',t.locked?'—':fmt(t.views.count),t.locked?'needs token':`${fmt(t.views.uniques)} unique · `+change(sum(last,'v'),sum(prev,'v'))],
-    ['Clones',t.locked?'—':fmt(t.clones.count),t.locked?'needs token':`${fmt(t.clones.uniques)} unique · `+change(sum(last,'c'),sum(prev,'c'))],
+    ['Page views',t.locked&&!cov?'—':fmt(totals(H,D,'v')),t.locked&&!cov?'needs token':`${cov} of ${D.length} days with data · `+chg('v')],
+    ['Clones',t.locked&&!cov?'—':fmt(totals(H,D,'c')),t.locked&&!cov?'needs token':`${cov} of ${D.length} days with data · `+chg('c')],
+    ['Unique, GitHub’s 14 days',t.locked?'—':fmt(t.clones.uniques),t.locked?'needs token':`cloners · ${fmt(t.views.uniques)} unique visitor${t.views.uniques===1?'':'s'}`],
     ['Stars',fmt(t.info.stargazers_count),'all time'],
-    ['Forks',fmt(t.info.forks_count),'all time'],
-    ['Watchers',fmt(t.info.subscribers_count),t.info.visibility]
+    ['Forks',fmt(t.info.forks_count),'all time']
   ];
-  $('#window').textContent=`GitHub’s window: ${short(D[0])} – ${short(D[D.length-1])} (UTC) · hover a bar for unique counts`;
+  $('#window').textContent=`${short(D[0])} – ${short(D.at(-1))} (UTC)`+(gw.length?` · GitHub’s latest data: ${short(gw[0])} – ${short(gw.at(-1))}`:'')+' · hover a bar for unique counts';
   $('#kpis').innerHTML=k.map(([l,v,s])=>`<div class="kpi"><span>${esc(l)}</span><b>${v}</b><span>${s}</span></div>`).join('');
-  bars($('#daily'),D,[{name:'Views',color:'var(--slate)',vals:D.map(d=>m[d]?.v||0),sub:D.map(d=>m[d]?.vu||0)},{name:'Clones',color:'var(--red)',vals:D.map(d=>m[d]?.c||0),sub:D.map(d=>m[d]?.cu||0)}],{empty:t.locked?'Traffic needs a token':'No traffic in the last 14 days'});
+  const val=(d,f)=>H[d]==null?null:(H[d][f]||0);
+  bars($('#daily'),D,[{name:'Views',color:'var(--slate)',vals:D.map(d=>val(d,'v')),sub:D.map(d=>val(d,'vu'))},{name:'Clones',color:'var(--red)',vals:D.map(d=>val(d,'c')),sub:D.map(d=>val(d,'cu'))}],{empty:t.locked&&!cov?'Traffic needs a token':'No traffic in this range'});
   $('#refs').innerHTML=refs.__err?'<p class="empty">Needs a token.</p>':hbars(refs.map(r=>({label:r.referrer,n:r.count,u:r.uniques})),'views');
   $('#paths').innerHTML=paths.__err?'<p class="empty">Needs a token.</p>':hbars(paths.map(r=>({label:r.path.replace('/'+repo,'')||'/ (repo home)',n:r.count,u:r.uniques})),'views');
   const sl=Array.isArray(stars)?stars:[],fl=Array.isArray(forks)?forks:[],rl=Array.isArray(rels)?rels:[];
@@ -240,9 +282,9 @@ async function renderPrimary(){
     <p><b>${fmt(fl.length)}</b> forks${fl.length?': '+fl.slice(0,12).map(f=>`<a href="${esc(f.html_url)}">${esc(f.owner.login)}</a> <span class="note">${esc(short(f.created_at.slice(0,10)))}</span>`).join(', '):''}</p>
     <p><b>${fmt(rl.length)}</b> releases${dl.length?' · '+fmt(dl.reduce((a,x)=>a+x.c,0))+' file downloads':''}</p>
     ${dl.length?'<table><thead><tr><th>File</th><th>Release</th><th class="r">Downloads</th></tr></thead><tbody>'+dl.map(x=>`<tr><td>${esc(x.n)}</td><td>${esc(x.t)}</td><td class="r">${fmt(x.c)}</td></tr>`).join('')+'</tbody></table>':''}</div>`;
-  const HK=Object.keys(hist).sort();
-  bars($('#hist'),HK,[{name:'Views',color:'var(--slate)',vals:HK.map(d=>hist[d].v),sub:HK.map(d=>hist[d].vu)},{name:'Clones',color:'var(--red)',vals:HK.map(d=>hist[d].c),sub:HK.map(d=>hist[d].cu)}],{empty:'Nothing saved yet'});
-  setStatus(`Updated ${new Date().toLocaleTimeString()} for ${repo}`+(HK.length?` · ${HK.length} days saved in this browser`:''));
+  const HK=Object.keys(H).sort();
+  $('#coverage').textContent=HK.length?`Saved in this browser for ${name}: ${HK.length} days, ${short(HK[0])} – ${short(HK.at(-1))}.`:`Nothing saved yet for ${name}.`;
+  setStatus(`Updated ${new Date().toLocaleTimeString()} for ${repo}`);
 }
 
 async function renderCompare(){
@@ -251,24 +293,36 @@ async function renderCompare(){
   store.set('ghi:cmp:'+owner,JSON.stringify(sel));
   if(!sel.length){$('#cmptable').innerHTML='';bars($('#cmpchart'),[],[],{rot:1,empty:'Tick a repo to compare'});return}
   const rows=(await Promise.all(sel.map(r=>safe(trafficOf(r))))).filter(r=>!r.__err);
-  rows.sort((a,b)=>(b.clones.count||0)-(a.clones.count||0));
-  bars($('#cmpchart'),rows.map(r=>r.info.name),[{name:'Clones',color:'var(--red)',vals:rows.map(r=>r.clones.count||0),sub:rows.map(r=>r.clones.uniques||0)},{name:'Views',color:'var(--slate)',vals:rows.map(r=>r.views.count||0),sub:rows.map(r=>r.views.uniques||0)}],{rot:1,empty:!token?'Traffic needs a token':rows.every(r=>r.locked)?'Token has no traffic access (Administration: Read-only)':'No traffic in 14 days'});
-  const c=(o,k)=>o.__err?'—':fmt(o[k]);
-  $('#cmptable').innerHTML='<thead><tr><th>Repository</th><th class="r">Stars</th><th class="r">Forks</th><th class="r">Views (unique)</th><th class="r">Clones (unique)</th><th class="r">Last push</th></tr></thead><tbody>'+
-    rows.map(r=>`<tr><td><a href="${esc(r.info.html_url)}">${esc(r.info.name)}</a>${r.info.private?' <span class="note">private</span>':''}</td><td class="r">${fmt(r.info.stargazers_count)}</td><td class="r">${fmt(r.info.forks_count)}</td><td class="r">${c(r.views,'count')} (${c(r.views,'uniques')})</td><td class="r">${c(r.clones,'count')} (${c(r.clones,'uniques')})</td><td class="r">${esc(short(r.info.pushed_at.slice(0,10)))}</td></tr>`).join('')+'</tbody>';
+  const D=rangeDays(histOf($('#repo').value));if(!D.length)return;
+  $('#cmprange').textContent=rangePhrase(D)+' (from saved data)';
+  for(const r of rows){r.cov=covered(r.hist,D);r.v=totals(r.hist,D,'v');r.c=totals(r.hist,D,'c');r.vu=totals(r.hist,D,'vu');r.cu=totals(r.hist,D,'cu')}
+  rows.sort((a,b)=>b.c-a.c||b.v-a.v);
+  bars($('#cmpchart'),rows.map(r=>r.info.name),[{name:'Clones',color:'var(--red)',vals:rows.map(r=>r.c),sub:rows.map(r=>r.cu)},{name:'Views',color:'var(--slate)',vals:rows.map(r=>r.v),sub:rows.map(r=>r.vu)}],{rot:1,empty:!token?'Traffic needs a token':rows.every(r=>r.locked&&!r.cov)?'Token has no traffic access (Administration: Read-only)':'No traffic in this range'});
+  const n=(r,a,b)=>r.locked&&!r.cov?'—':`${fmt(r[a])} (${fmt(r[b])})`;
+  $('#cmptable').innerHTML='<thead><tr><th>Repository</th><th class="r">Views (daily uniques)</th><th class="r">Clones (daily uniques)</th><th class="r">Days with data</th><th class="r">Stars</th><th class="r">Forks</th><th class="r">Last push</th></tr></thead><tbody>'+
+    rows.map(r=>`<tr><td><a href="${esc(r.info.html_url)}">${esc(r.info.name)}</a>${r.info.private?' <span class="note">private</span>':''}</td><td class="r">${n(r,'v','vu')}</td><td class="r">${n(r,'c','cu')}</td><td class="r">${r.cov}/${D.length}</td><td class="r">${fmt(r.info.stargazers_count)}</td><td class="r">${fmt(r.info.forks_count)}</td><td class="r">${esc(short(r.info.pushed_at.slice(0,10)))}</td></tr>`).join('')+'</tbody>';
 }
 
+const fail=e=>setStatus('Could not load: '+e.message+(e.status===403&&!token?' (GitHub limits anonymous use to 60 calls an hour; add a token)':''));
 async function refresh(full){
-  try{if(full)await loadRepos();await Promise.all([renderPrimary(),renderCompare()])}
-  catch(e){setStatus('Could not load: '+e.message+(e.status===403&&!token?' (GitHub limits anonymous use to 60 calls an hour; add a token)':''))}
+  try{if(full){C.clear();await loadRepos()}await renderPrimary();await renderCompare()}
+  catch(e){fail(e)}
+}
+const rerender=()=>{store.set('ghi:range',JSON.stringify({r:$('#range').value,f:$('#from').value,t:$('#to').value}));refresh(false)};
+{
+  let s={};try{s=JSON.parse(store.get('ghi:range')||'{}')||{}}catch{}
+  const t=todayUTC();
+  if([...$('#range').options].some(o=>o.value===s.r))$('#range').value=s.r;
+  $('#from').value=s.f||addDays(t,-29);$('#to').value=s.t||t;
 }
 $('#token').value=token?'••••••••':'';
 $('#pubonly').checked=store.get('ghi:pubonly')!=='0';
 $('#pubonly').addEventListener('change',e=>{store.set('ghi:pubonly',e.target.checked?'1':'0');refresh(true)});
 $('#form').addEventListener('submit',e=>{e.preventDefault();const v=$('#token').value.trim();if(v&&!v.startsWith('•')){token=v;store.set('ghi:token',v);$('#token').value='••••••••'}refresh(true)});
 $('#forget').addEventListener('click',()=>{token='';store.del('ghi:token');$('#token').value='';setStatus('Token removed from this browser.')});
-$('#repo').addEventListener('change',()=>renderPrimary().catch(e=>setStatus('Could not load: '+e.message)));
-$('#chips').addEventListener('change',()=>renderCompare().catch(e=>setStatus('Could not load: '+e.message)));
+$('#repo').addEventListener('change',()=>refresh(false));
+$('#chips').addEventListener('change',()=>renderCompare().catch(fail));
+for(const id of ['#range','#from','#to'])$(id).addEventListener('change',rerender);
 refresh(true);
 }
 </script>
