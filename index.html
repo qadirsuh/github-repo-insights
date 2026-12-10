@@ -98,6 +98,8 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;background:var(--panel);
   <div class="kpis" id="kpis"></div>
   <div class="legend"><span><i style="background:var(--slate)"></i>Page views</span><span><i style="background:var(--red)"></i>Clones</span><span><i style="background:var(--rule)"></i>No data saved</span><span id="window">Hover a bar for unique counts · days in UTC</span></div>
   <div class="fig"><svg id="daily" role="img" aria-label="Daily views and clones"></svg></div>
+  <h3 style="margin:22px 0 6px;font-size:17px">Day by day</h3><p class="note" style="margin:0 0 6px">Days with traffic in the selected range, newest first. GitHub gives counts only, never who.</p>
+  <div class="scroll"><table class="stack" id="daytable"></table></div>
 </section>
 
 <section class="band cols">
@@ -273,6 +275,9 @@ async function renderPrimary(){
   $('#kpis').innerHTML=k.map(([l,v,s])=>`<div class="kpi"><span>${esc(l)}</span><b>${v}</b><span>${s}</span></div>`).join('');
   const val=(d,f)=>H[d]==null?null:(H[d][f]||0);
   bars($('#daily'),D,[{name:'Views',color:'var(--slate)',vals:D.map(d=>val(d,'v')),sub:D.map(d=>val(d,'vu'))},{name:'Clones',color:'var(--red)',vals:D.map(d=>val(d,'c')),sub:D.map(d=>val(d,'cu'))}],{empty:t.locked&&!cov?'Traffic needs a token':'No traffic in this range'});
+  const DT=D.filter(d=>H[d]&&(H[d].v||H[d].c)).reverse();
+  const wd=d=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(d+'T00:00:00Z').getUTCDay()];
+  $('#daytable').innerHTML=DT.length?'<thead><tr><th>Date (UTC)</th><th class="r">Views</th><th class="r">Unique visitors</th><th class="r">Clones</th><th class="r">Unique cloners</th></tr></thead><tbody>'+DT.map(d=>`<tr><td>${esc(wd(d)+', '+short(d))}</td><td class="r">${fmt(H[d].v)}</td><td class="r">${fmt(H[d].vu)}</td><td class="r">${fmt(H[d].c)}</td><td class="r">${fmt(H[d].cu)}</td></tr>`).join('')+`</tbody><tfoot><tr><td><b>Total</b></td><td class="r"><b>${fmt(totals(H,DT,'v'))}</b></td><td></td><td class="r"><b>${fmt(totals(H,DT,'c'))}</b></td><td></td></tr></tfoot>`:'<tbody><tr><td class="empty">No views or clones in this range.</td></tr></tbody>';
   $('#refs').innerHTML=refs.__err?'<p class="empty">Needs a token.</p>':hbars(refs.map(r=>({label:r.referrer,n:r.count,u:r.uniques})),'views');
   $('#paths').innerHTML=paths.__err?'<p class="empty">Needs a token.</p>':hbars(paths.map(r=>({label:r.path.replace('/'+repo,'')||'/ (repo home)',n:r.count,u:r.uniques})),'views');
   const sl=Array.isArray(stars)?stars:[],fl=Array.isArray(forks)?forks:[],rl=Array.isArray(rels)?rels:[];
