@@ -115,7 +115,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;background:var(--panel);
     <summary>How to make a read-only token (2 minutes)</summary>
     <ol>
       <li>Open <a href="https://github.com/settings/personal-access-tokens/new">github.com/settings/personal-access-tokens/new</a> (fine-grained token).</li>
-      <li>Repository access: <b>All repositories</b>, or only the ones you want to track.</li>
+      <li>Repository access: <b>All repositories</b>, or <b>Only select repositories</b>. Not “Public repositories”: that option can’t read traffic.</li>
       <li>Repository permissions: <b>Administration → Read-only</b>. That's what GitHub requires for traffic. Metadata read-only is added automatically.</li>
       <li>Generate it, paste it in the token box above and press Refresh. It is stored only in this browser's local storage and sent only to api.github.com.</li>
     </ol>
@@ -211,7 +211,7 @@ async function renderPrimary(){
   const sum=(arr,k)=>arr.reduce((a,d)=>a+((m[d]||{})[k]||0),0),last=D.slice(7),prev=D.slice(0,7);
   if(t.locked){
     $('#headline').textContent=`${name}: ${fmt(t.info.stargazers_count)} stars, ${fmt(t.info.forks_count)} forks`;
-    $('#lede').textContent=token?'This token can’t read traffic for this repo. Give it Administration → Read-only access to it (see the bottom of the page).':'Add a read-only GitHub token to see views and clones. Public numbers are shown below.';
+    $('#lede').textContent=token?'GitHub refused traffic data for this token. Edit the token: set Repository access to “All repositories” (not “Public repositories”) and Administration → Read-only, then press Refresh.':'Add a read-only GitHub token to see views and clones. Public numbers are shown below.';
   }else{
     $('#headline').textContent=`${name}: ${fmt(t.clones.count)} clones by ${fmt(t.clones.uniques)} people and ${fmt(t.views.count)} page views in 14 days`;
     const peak=D.reduce((a,d)=>((m[d]?.c||0)+(m[d]?.v||0))>((m[a]?.c||0)+(m[a]?.v||0))?d:a,D[0]);
@@ -247,7 +247,7 @@ async function renderCompare(){
   if(!sel.length){$('#cmptable').innerHTML='';bars($('#cmpchart'),[],[],{rot:1,empty:'Tick a repo to compare'});return}
   const rows=(await Promise.all(sel.map(r=>safe(trafficOf(r))))).filter(r=>!r.__err);
   rows.sort((a,b)=>(b.clones.count||0)-(a.clones.count||0));
-  bars($('#cmpchart'),rows.map(r=>r.info.name),[{name:'Clones',color:'var(--red)',vals:rows.map(r=>r.clones.count||0),sub:rows.map(r=>r.clones.uniques||0)},{name:'Views',color:'var(--slate)',vals:rows.map(r=>r.views.count||0),sub:rows.map(r=>r.views.uniques||0)}],{rot:1,empty:token?'No traffic in 14 days':'Traffic needs a token'});
+  bars($('#cmpchart'),rows.map(r=>r.info.name),[{name:'Clones',color:'var(--red)',vals:rows.map(r=>r.clones.count||0),sub:rows.map(r=>r.clones.uniques||0)},{name:'Views',color:'var(--slate)',vals:rows.map(r=>r.views.count||0),sub:rows.map(r=>r.views.uniques||0)}],{rot:1,empty:!token?'Traffic needs a token':rows.every(r=>r.locked)?'Token has no traffic access (Administration: Read-only)':'No traffic in 14 days'});
   const c=(o,k)=>o.__err?'—':fmt(o[k]);
   $('#cmptable').innerHTML='<thead><tr><th>Repository</th><th class="r">Stars</th><th class="r">Forks</th><th class="r">Views (unique)</th><th class="r">Clones (unique)</th><th class="r">Last push</th></tr></thead><tbody>'+
     rows.map(r=>`<tr><td><a href="${esc(r.info.html_url)}">${esc(r.info.name)}</a>${r.info.private?' <span class="note">private</span>':''}</td><td class="r">${fmt(r.info.stargazers_count)}</td><td class="r">${fmt(r.info.forks_count)}</td><td class="r">${c(r.views,'count')} (${c(r.views,'uniques')})</td><td class="r">${c(r.clones,'count')} (${c(r.clones,'uniques')})</td><td class="r">${esc(short(r.info.pushed_at.slice(0,10)))}</td></tr>`).join('')+'</tbody>';
