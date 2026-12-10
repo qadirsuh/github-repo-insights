@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repo insights</title>
+<meta name="description" content="Live GitHub repository analytics: views, clones, referrers, stars and a side-by-side comparison of your repos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a newspaper graphics desk: the finding as the headline, figures with their change, then the evidence.
+   IDEA: a weekly leader page about one repo, with a comparison panel for the rest.
+   PICTURE: the 14-day views-and-clones chart, large, in the first screen.
+   COLOUR and TYPE: white, ink, red tab, slate; Source Serif 4 headlines, Inter text. Night #10191e.
+   LAYOUT: red tab, full-width headline, KPI strip, main chart, then panels divided by rules. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e8eef1);--mute:light-dark(#5b6670,#93a3ad);
+--rule:light-dark(#d6dde1,#263540);--panel:light-dark(#e3ecf0,#17242c);--red:light-dark(#e3120b,#ff5a4f);
+--slate:light-dark(#2e6f8e,#6fb3d2);--slate2:light-dark(#9cc3d5,#3f6f86);--red2:light-dark(#f3a29e,#8c3a35);--up:light-dark(#1d7a46,#5fd08f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+.band+.band{border-top:1px solid var(--rule)}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:13px;padding:4px 10px;margin-bottom:14px}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(28px,4.2vw,46px);max-width:24ch}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:14px}
+.sub{color:var(--mute);margin:10px 0 0;max-width:70ch}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:22px}
+label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+input,select,button{font:inherit;font-size:16px;min-height:44px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);padding:8px 12px;border-radius:4px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--slate);outline-offset:2px}
+button{cursor:pointer;font-weight:600}
+button.go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.status{font-size:13px;color:var(--mute);margin-top:10px;min-height:20px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;margin:26px 0 8px;border-top:2px solid var(--ink)}
+.kpi{padding:14px 16px 12px 0;border-bottom:1px solid var(--rule)}
+.kpi b{display:block;font:600 clamp(28px,3.4vw,40px)/1.05 "Source Serif 4",Georgia,serif}
+.kpi span{font-size:13px;color:var(--mute)}
+.chg{font-size:13px;font-weight:600;white-space:nowrap}.chg.up{color:var(--up)}.chg.down{color:var(--red)}
+.fig{position:relative;min-height:340px;margin-top:10px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig.sm{min-height:240px}
+svg .grid{stroke:var(--rule)}svg .ax{fill:var(--mute);font-size:12px;font-family:Inter,sans-serif}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:clamp(24px,4vw,48px)}
+.panel{background:var(--panel);padding:18px 20px}
+.hb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;font-size:14px;margin:8px 0}
+.hb .bar{grid-column:1/-1;height:8px;background:var(--rule)}.hb .bar i{display:block;height:100%;background:var(--slate)}
+.hb .n{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:500}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 16px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--rule);border-radius:999px;padding:6px 12px;font-size:14px;min-height:40px;cursor:pointer}
+.chip input{min-height:0;width:16px;height:16px;margin:0}
+.empty{color:var(--mute);font-size:14px}
+.note{font-size:13px;color:var(--mute)}
+a{color:var(--slate)}
+details{margin-top:12px}summary{cursor:pointer;font-weight:600;min-height:32px}
+ol{padding-left:20px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;background:var(--panel);padding:1px 5px}
+@media (prefers-reduced-motion:no-preference){.fig svg rect{transition:height .35s,y .35s}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+  <span class="tab">Repo insights</span>
+  <h1 id="headline">Live GitHub traffic for your repositories</h1>
+  <p class="sub" id="lede">Views, clones, referrers and stars, fetched fresh from GitHub every time you open this page.</p>
+  <form class="controls" id="form">
+    <label>Owner<input id="owner" value="qadirsuh" autocomplete="off" spellcheck="false" size="14"></label>
+    <label>Repository<select id="repo"><option>Loading…</option></select></label>
+    <label>GitHub token (read-only, stays in this browser)<input id="token" type="password" placeholder="github_pat_…" autocomplete="off" size="26"></label>
+    <button class="go" type="submit">Refresh</button>
+    <button type="button" id="forget">Forget token</button>
+  </form>
+  <p class="status" id="status" role="status"></p>
+</header>
+
+<section class="band" aria-labelledby="h-traffic">
+  <h2 id="h-traffic">Last 14 days</h2>
+  <div class="kpis" id="kpis"></div>
+  <div class="legend"><span><i style="background:var(--slate)"></i>Page views</span><span><i style="background:var(--red)"></i>Clones</span><span>Hover a bar for unique counts · days in UTC</span></div>
+  <div class="fig"><svg id="daily" role="img" aria-label="Daily views and clones"></svg></div>
+</section>
+
+<section class="band cols">
+  <div><h2>Where visitors came from</h2><div id="refs"></div></div>
+  <div><h2>Most viewed pages</h2><div id="paths"></div></div>
+</section>
+
+<section class="band" aria-labelledby="h-cmp">
+  <h2 id="h-cmp">Compare repositories</h2>
+  <p class="note">Tick the repos to compare. Traffic numbers need a token with access to each repo.</p>
+  <div class="chips" id="chips"></div>
+  <div class="cols">
+    <div><div class="legend"><span><i style="background:var(--red)"></i>Clones, 14 days</span><span><i style="background:var(--slate)"></i>Views, 14 days</span></div><div class="fig sm"><svg id="cmpchart" role="img" aria-label="Views and clones per repository"></svg></div></div>
+    <div class="scroll"><table class="stack" id="cmptable"></table></div>
+  </div>
+</section>
+
+<section class="band cols">
+  <div><h2>Stars, forks and releases</h2><div id="people"></div></div>
+  <div><h2>Your saved history</h2><p class="note">GitHub keeps only 14 days of traffic. Each visit saves the daily numbers in this browser, so this chart grows past 14 days the more often you open the page.</p><div class="fig sm"><svg id="hist" role="img" aria-label="Saved daily history"></svg></div></div>
+</section>
+
+<footer class="band">
+  <details>
+    <summary>How to make a read-only token (2 minutes)</summary>
+    <ol>
+      <li>Open <a href="https://github.com/settings/personal-access-tokens/new">github.com/settings/personal-access-tokens/new</a> (fine-grained token).</li>
+      <li>Repository access: <b>All repositories</b>, or only the ones you want to track.</li>
+      <li>Repository permissions: <b>Administration → Read-only</b>. That's what GitHub requires for traffic. Metadata read-only is added automatically.</li>
+      <li>Generate it, paste it in the token box above and press Refresh. It is stored only in this browser's local storage and sent only to api.github.com.</li>
+    </ol>
+    <p class="note">Without a token the page still shows public numbers (stars, forks, releases) but not views or clones.</p>
+  </details>
+</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const short=d=>MON[+d.slice(5,7)-1]+' '+(+d.slice(8,10));
+const fmt=n=>Number(n||0).toLocaleString();
+let token=store.get('ghi:token')||'';
+let rate=null,repos=[];
+
+async function gh(path,accept){
+  const h={'Accept':accept||'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+  if(token)h.Authorization='Bearer '+token;
+  const r=await fetch('https://api.github.com/'+path,{headers:h});
+  const rem=r.headers.get('x-ratelimit-remaining');
+  if(rem!=null)rate={rem,lim:r.headers.get('x-ratelimit-limit')};
+  if(!r.ok){const e=new Error(r.status===401?'token rejected':r.status===403?'no access':'HTTP '+r.status);e.status=r.status;throw e}
+  return r.json();
+}
+const safe=p=>p.then(v=>v,e=>({__err:e.message}));
+const priv=(path,accept)=>token?safe(gh(path,accept)):Promise.resolve({__err:'needs token'});
+
+function days(n){const out=[],d=new Date();for(let i=n-1;i>=0;i--)out.push(new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()-i)).toISOString().slice(0,10));return out}
+function series(views,clones){
+  const m={};
+  for(const x of views?.views||[])(m[x.timestamp.slice(0,10)]??={v:0,vu:0,c:0,cu:0}),Object.assign(m[x.timestamp.slice(0,10)],{v:x.count,vu:x.uniques});
+  for(const x of clones?.clones||[])(m[x.timestamp.slice(0,10)]??={v:0,vu:0,c:0,cu:0}),Object.assign(m[x.timestamp.slice(0,10)],{c:x.count,cu:x.uniques});
+  return m;
+}
+function niceMax(max){const raw=Math.max(1,max)/4,p=10**Math.floor(Math.log10(raw)),f=raw/p,s=(f<=1?1:f<=2?2:f<=5?5:10)*p;return Math.max(4,Math.ceil(s)*4)}
+
+function bars(svg,labels,sets,opts={}){
+  const draw=()=>{
+    const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+    const pad={l:40,r:8,t:12,b:opts.rot?64:28},iw=W-pad.l-pad.r,ih=H-pad.t-pad.b;
+    const top=niceMax(Math.max(0,...sets.flatMap(s=>s.vals)));
+    const gw=iw/Math.max(1,labels.length),bw=Math.max(2,Math.min(opts.rot?34:20,(gw*.72)/sets.length));
+    let g='';
+    for(let i=0;i<=4;i++){const v=top*i/4,y=pad.t+ih-ih*v/top;g+=`<line class="grid" x1="${pad.l}" x2="${W-pad.r}" y1="${y}" y2="${y}"/><text class="ax" x="${pad.l-6}" y="${y+4}" text-anchor="end">${fmt(v)}</text>`}
+    const every=opts.rot?Math.max(1,Math.ceil(labels.length/Math.max(1,Math.floor(iw/40)))):Math.max(1,Math.ceil(labels.length/Math.max(1,Math.floor(iw/62))));
+    labels.forEach((lb,i)=>{
+      const x0=pad.l+gw*i+(gw-bw*sets.length)/2;
+      sets.forEach((s,j)=>{const v=s.vals[i]||0,h=ih*v/top;g+=`<rect x="${x0+j*bw}" y="${pad.t+ih-h}" width="${Math.max(1,bw-2)}" height="${h}" fill="${s.color}"><title>${esc(opts.rot?lb:short(lb))} · ${esc(s.name)}: ${fmt(v)}${s.sub?` (${fmt(s.sub[i])} unique)`:''}</title></rect>`});
+      if(i%every===0){const x=pad.l+gw*i+gw/2,t=opts.rot?(lb.length>14?lb.slice(0,13)+'…':lb):short(lb);
+        g+=opts.rot?`<text class="ax" transform="translate(${x},${H-pad.b+14}) rotate(-35)" text-anchor="end">${esc(t)}</text>`:`<text class="ax" x="${x}" y="${H-8}" text-anchor="middle">${esc(t)}</text>`}
+    });
+    if(!labels.length||sets.every(s=>s.vals.every(v=>!v)))g+=`<text class="ax" x="${W/2}" y="${H/2}" text-anchor="middle">${esc(opts.empty||'No data yet')}</text>`;
+    svg.innerHTML=g;
+  };
+  svg._ro?.disconnect();const ro=new ResizeObserver(draw);ro.observe(svg);svg._ro=ro;draw();
+}
+const hbars=(rows,unit)=>{if(!rows.length)return '<p class="empty">None in the last 14 days.</p>';const m=Math.max(...rows.map(r=>r.n));
+  return rows.map(r=>`<div class="hb"><span>${esc(r.label)}</span><span class="n">${fmt(r.n)} ${unit} · ${fmt(r.u)} unique</span><div class="bar"><i style="width:${(r.n/m*100).toFixed(1)}%"></i></div></div>`).join('')};
+function change(cur,prev){if(!prev&&!cur)return '<span class="chg">no change</span>';if(!prev)return '<span class="chg up">new this week</span>';const p=Math.round((cur-prev)/prev*100);return `<span class="chg ${p>=0?'up':'down'}">${p>=0?'▲':'▼'} ${Math.abs(p)}% vs prior 7 days</span>`}
+const setStatus=t=>{$('#status').textContent=t+(rate?` · API calls left this hour: ${rate.rem}/${rate.lim}`:'')};
+
+async function loadRepos(){
+  const owner=$('#owner').value.trim();
+  let list=[];
+  if(token){const me=await safe(gh('user'));if(!me.__err&&me.login.toLowerCase()===owner.toLowerCase())list=await safe(gh('user/repos?affiliation=owner&sort=pushed&per_page=100'))}
+  if(!list.length||list.__err)list=await gh(`users/${encodeURIComponent(owner)}/repos?sort=pushed&per_page=100`);
+  repos=list.filter(r=>!r.fork||r.stargazers_count).map(r=>r.full_name);
+  const saved=store.get('ghi:repo'),def=repos.find(r=>r===saved)||repos.find(r=>r.endsWith('/ai-rj-show-generator'))||repos[0];
+  $('#repo').innerHTML=repos.map(r=>`<option ${r===def?'selected':''}>${esc(r)}</option>`).join('')||'<option>No repositories</option>';
+  let cmp;try{cmp=JSON.parse(store.get('ghi:cmp:'+owner)||'null')}catch{}
+  if(!Array.isArray(cmp)||!cmp.some(r=>repos.includes(r)))cmp=[def,...repos.filter(r=>r!==def).slice(0,4)];
+  $('#chips').innerHTML=repos.map(r=>`<label class="chip"><input type="checkbox" value="${esc(r)}" ${cmp.includes(r)?'checked':''}>${esc(r.split('/')[1])}</label>`).join('');
+}
+
+async function trafficOf(repo){
+  const [info,views,clones]=await Promise.all([gh('repos/'+repo),priv(`repos/${repo}/traffic/views`),priv(`repos/${repo}/traffic/clones`)]);
+  return {repo,info,views,clones,locked:!!(views.__err||clones.__err)};
+}
+
+async function renderPrimary(){
+  const repo=$('#repo').value;if(!repo||!repo.includes('/'))return;
+  store.set('ghi:repo',repo);
+  setStatus('Fetching '+repo+'…');
+  const t=await trafficOf(repo);
+  const [refs,paths,stars,forks,rels]=await Promise.all([priv(`repos/${repo}/traffic/popular/referrers`),priv(`repos/${repo}/traffic/popular/paths`),safe(gh(`repos/${repo}/stargazers?per_page=100`,'application/vnd.github.star+json')),safe(gh(`repos/${repo}/forks?per_page=100&sort=newest`)),safe(gh(`repos/${repo}/releases?per_page=100`))]);
+  const name=t.info.name,m=series(t.views,t.clones),D=days(14);
+  // history (this browser only)
+  let hist={};try{hist=JSON.parse(store.get('ghi:hist:'+repo)||'{}')||{}}catch{}
+  if(!t.locked){for(const d of D)hist[d]=m[d]||{v:0,vu:0,c:0,cu:0};store.set('ghi:hist:'+repo,JSON.stringify(hist))}
+  const sum=(arr,k)=>arr.reduce((a,d)=>a+((m[d]||{})[k]||0),0),last=D.slice(7),prev=D.slice(0,7);
+  if(t.locked){
+    $('#headline').textContent=`${name}: ${fmt(t.info.stargazers_count)} stars, ${fmt(t.info.forks_count)} forks`;
+    $('#lede').textContent=token?'This token can’t read traffic for this repo. Give it Administration → Read-only access to it (see the bottom of the page).':'Add a read-only GitHub token to see views and clones. Public numbers are shown below.';
+  }else{
+    $('#headline').textContent=`${name}: ${fmt(t.clones.count)} clones by ${fmt(t.clones.uniques)} people and ${fmt(t.views.count)} page views in 14 days`;
+    const peak=D.reduce((a,d)=>((m[d]?.c||0)+(m[d]?.v||0))>((m[a]?.c||0)+(m[a]?.v||0))?d:a,D[0]);
+    $('#lede').textContent=(m[peak]?.c||m[peak]?.v)?`Busiest day: ${short(peak)}, with ${fmt(m[peak].c)} clones and ${fmt(m[peak].v)} views. Last push ${short(t.info.pushed_at.slice(0,10))}.`:'No traffic recorded in the last 14 days.';
+  }
+  const k=[
+    ['Page views',t.locked?'—':fmt(t.views.count),t.locked?'needs token':`${fmt(t.views.uniques)} unique · `+change(sum(last,'v'),sum(prev,'v'))],
+    ['Clones',t.locked?'—':fmt(t.clones.count),t.locked?'needs token':`${fmt(t.clones.uniques)} unique · `+change(sum(last,'c'),sum(prev,'c'))],
+    ['Stars',fmt(t.info.stargazers_count),'all time'],
+    ['Forks',fmt(t.info.forks_count),'all time'],
+    ['Watchers',fmt(t.info.subscribers_count),t.info.visibility]
+  ];
+  $('#kpis').innerHTML=k.map(([l,v,s])=>`<div class="kpi"><span>${esc(l)}</span><b>${v}</b><span>${s}</span></div>`).join('');
+  bars($('#daily'),D,[{name:'Views',color:'var(--slate)',vals:D.map(d=>m[d]?.v||0),sub:D.map(d=>m[d]?.vu||0)},{name:'Clones',color:'var(--red)',vals:D.map(d=>m[d]?.c||0),sub:D.map(d=>m[d]?.cu||0)}],{empty:t.locked?'Traffic needs a token':'No traffic in the last 14 days'});
+  $('#refs').innerHTML=refs.__err?'<p class="empty">Needs a token.</p>':hbars(refs.map(r=>({label:r.referrer,n:r.count,u:r.uniques})),'views');
+  $('#paths').innerHTML=paths.__err?'<p class="empty">Needs a token.</p>':hbars(paths.map(r=>({label:r.path.replace('/'+repo,'')||'/ (repo home)',n:r.count,u:r.uniques})),'views');
+  const sl=Array.isArray(stars)?stars:[],fl=Array.isArray(forks)?forks:[],rl=Array.isArray(rels)?rels:[];
+  const dl=rl.flatMap(r=>r.assets.map(a=>({n:a.name,c:a.download_count,t:r.tag_name})));
+  $('#people').innerHTML=`<div class="panel">
+    <p><b>${fmt(sl.length)}</b> stargazers${sl.length?': '+sl.slice(-12).reverse().map(s=>`<a href="https://github.com/${esc(s.user.login)}">${esc(s.user.login)}</a> <span class="note">${esc(short(s.starred_at.slice(0,10)))}</span>`).join(', '):''}</p>
+    <p><b>${fmt(fl.length)}</b> forks${fl.length?': '+fl.slice(0,12).map(f=>`<a href="${esc(f.html_url)}">${esc(f.owner.login)}</a> <span class="note">${esc(short(f.created_at.slice(0,10)))}</span>`).join(', '):''}</p>
+    <p><b>${fmt(rl.length)}</b> releases${dl.length?' · '+fmt(dl.reduce((a,x)=>a+x.c,0))+' file downloads':''}</p>
+    ${dl.length?'<table><thead><tr><th>File</th><th>Release</th><th class="r">Downloads</th></tr></thead><tbody>'+dl.map(x=>`<tr><td>${esc(x.n)}</td><td>${esc(x.t)}</td><td class="r">${fmt(x.c)}</td></tr>`).join('')+'</tbody></table>':''}</div>`;
+  const HK=Object.keys(hist).sort();
+  bars($('#hist'),HK,[{name:'Views',color:'var(--slate)',vals:HK.map(d=>hist[d].v),sub:HK.map(d=>hist[d].vu)},{name:'Clones',color:'var(--red)',vals:HK.map(d=>hist[d].c),sub:HK.map(d=>hist[d].cu)}],{empty:'Nothing saved yet'});
+  setStatus(`Updated ${new Date().toLocaleTimeString()} for ${repo}`+(HK.length?` · ${HK.length} days saved in this browser`:''));
+}
+
+async function renderCompare(){
+  const owner=$('#owner').value.trim();
+  const sel=[...document.querySelectorAll('#chips input:checked')].map(i=>i.value).slice(0,10);
+  store.set('ghi:cmp:'+owner,JSON.stringify(sel));
+  if(!sel.length){$('#cmptable').innerHTML='';bars($('#cmpchart'),[],[],{rot:1,empty:'Tick a repo to compare'});return}
+  const rows=(await Promise.all(sel.map(r=>safe(trafficOf(r))))).filter(r=>!r.__err);
+  rows.sort((a,b)=>(b.clones.count||0)-(a.clones.count||0));
+  bars($('#cmpchart'),rows.map(r=>r.info.name),[{name:'Clones',color:'var(--red)',vals:rows.map(r=>r.clones.count||0),sub:rows.map(r=>r.clones.uniques||0)},{name:'Views',color:'var(--slate)',vals:rows.map(r=>r.views.count||0),sub:rows.map(r=>r.views.uniques||0)}],{rot:1,empty:token?'No traffic in 14 days':'Traffic needs a token'});
+  const c=(o,k)=>o.__err?'—':fmt(o[k]);
+  $('#cmptable').innerHTML='<thead><tr><th>Repository</th><th class="r">Stars</th><th class="r">Forks</th><th class="r">Views (unique)</th><th class="r">Clones (unique)</th><th class="r">Last push</th></tr></thead><tbody>'+
+    rows.map(r=>`<tr><td><a href="${esc(r.info.html_url)}">${esc(r.info.name)}</a>${r.info.private?' <span class="note">private</span>':''}</td><td class="r">${fmt(r.info.stargazers_count)}</td><td class="r">${fmt(r.info.forks_count)}</td><td class="r">${c(r.views,'count')} (${c(r.views,'uniques')})</td><td class="r">${c(r.clones,'count')} (${c(r.clones,'uniques')})</td><td class="r">${esc(short(r.info.pushed_at.slice(0,10)))}</td></tr>`).join('')+'</tbody>';
+}
+
+async function refresh(full){
+  try{if(full)await loadRepos();await Promise.all([renderPrimary(),renderCompare()])}
+  catch(e){setStatus('Could not load: '+e.message+(e.status===403&&!token?' (GitHub limits anonymous use to 60 calls an hour; add a token)':''))}
+}
+$('#token').value=token?'••••••••':'';
+$('#form').addEventListener('submit',e=>{e.preventDefault();const v=$('#token').value.trim();if(v&&!v.startsWith('•')){token=v;store.set('ghi:token',v);$('#token').value='••••••••'}refresh(true)});
+$('#forget').addEventListener('click',()=>{token='';store.del('ghi:token');$('#token').value='';setStatus('Token removed from this browser.')});
+$('#repo').addEventListener('change',()=>renderPrimary().catch(e=>setStatus('Could not load: '+e.message)));
+$('#chips').addEventListener('change',()=>renderCompare().catch(e=>setStatus('Could not load: '+e.message)));
+refresh(true);
+}
+</script>
+</body>
+</html>
