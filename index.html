@@ -87,7 +87,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;background:var(--panel);
 <section class="band" aria-labelledby="h-traffic">
   <h2 id="h-traffic">Last 14 days</h2>
   <div class="kpis" id="kpis"></div>
-  <div class="legend"><span><i style="background:var(--slate)"></i>Page views</span><span><i style="background:var(--red)"></i>Clones</span><span>Hover a bar for unique counts · days in UTC</span></div>
+  <div class="legend"><span><i style="background:var(--slate)"></i>Page views</span><span><i style="background:var(--red)"></i>Clones</span><span id="window">Hover a bar for unique counts · days in UTC</span></div>
   <div class="fig"><svg id="daily" role="img" aria-label="Daily views and clones"></svg></div>
 </section>
 
@@ -206,11 +206,13 @@ async function renderPrimary(){
   setStatus('Fetching '+repo+'…');
   const t=await trafficOf(repo);
   const [refs,paths,stars,forks,rels]=await Promise.all([priv(`repos/${repo}/traffic/popular/referrers`),priv(`repos/${repo}/traffic/popular/paths`),safe(gh(`repos/${repo}/stargazers?per_page=100`,'application/vnd.github.star+json')),safe(gh(`repos/${repo}/forks?per_page=100&sort=newest`)),safe(gh(`repos/${repo}/releases?per_page=100`))]);
-  const name=t.info.name,m=series(t.views,t.clones),D=days(14);
+  const name=t.info.name,m=series(t.views,t.clones);
+  // Use GitHub's own 14-day window (it usually ends a day or two before today); fall back to the last 14 days.
+  const apiDays=Object.keys(m).sort(),D=apiDays.length?apiDays.slice(-14):days(14);
   // history (this browser only)
   let hist={};try{hist=JSON.parse(store.get('ghi:hist:'+repo)||'{}')||{}}catch{}
-  if(!t.locked){for(const d of D)hist[d]=m[d]||{v:0,vu:0,c:0,cu:0};store.set('ghi:hist:'+repo,JSON.stringify(hist))}
-  const sum=(arr,k)=>arr.reduce((a,d)=>a+((m[d]||{})[k]||0),0),last=D.slice(7),prev=D.slice(0,7);
+  if(!t.locked){for(const d of apiDays)hist[d]=m[d];store.set('ghi:hist:'+repo,JSON.stringify(hist))}
+  const sum=(arr,k)=>arr.reduce((a,d)=>a+((m[d]||{})[k]||0),0),last=D.slice(-7),prev=D.slice(0,-7);
   if(t.locked){
     $('#headline').textContent=`${name}: ${fmt(t.info.stargazers_count)} stars, ${fmt(t.info.forks_count)} forks`;
     $('#lede').textContent=token?'GitHub refused traffic data for this token. Edit the token: set Repository access to “All repositories” (not “Public repositories”) and Administration → Read-only, then press Refresh.':'Add a read-only GitHub token to see views and clones. Public numbers are shown below.';
@@ -226,6 +228,7 @@ async function renderPrimary(){
     ['Forks',fmt(t.info.forks_count),'all time'],
     ['Watchers',fmt(t.info.subscribers_count),t.info.visibility]
   ];
+  $('#window').textContent=`GitHub’s window: ${short(D[0])} – ${short(D[D.length-1])} (UTC) · hover a bar for unique counts`;
   $('#kpis').innerHTML=k.map(([l,v,s])=>`<div class="kpi"><span>${esc(l)}</span><b>${v}</b><span>${s}</span></div>`).join('');
   bars($('#daily'),D,[{name:'Views',color:'var(--slate)',vals:D.map(d=>m[d]?.v||0),sub:D.map(d=>m[d]?.vu||0)},{name:'Clones',color:'var(--red)',vals:D.map(d=>m[d]?.c||0),sub:D.map(d=>m[d]?.cu||0)}],{empty:t.locked?'Traffic needs a token':'No traffic in the last 14 days'});
   $('#refs').innerHTML=refs.__err?'<p class="empty">Needs a token.</p>':hbars(refs.map(r=>({label:r.referrer,n:r.count,u:r.uniques})),'views');
