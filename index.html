@@ -157,7 +157,7 @@ async function gh(path,accept){
   const r=await fetch('https://api.github.com/'+path,{headers:h});
   const rem=r.headers.get('x-ratelimit-remaining');
   if(rem!=null)rate={rem,lim:r.headers.get('x-ratelimit-limit')};
-  if(!r.ok){const e=new Error(r.status===401?'token rejected':r.status===403?'no access':'HTTP '+r.status);e.status=r.status;throw e}
+  if(!r.ok){let msg='';try{msg=(await r.json()).message||''}catch{}const e=new Error((r.status===401?'token rejected':r.status===403?'no access':'HTTP '+r.status)+(msg?` (GitHub: “${msg}”)`:''));e.status=r.status;throw e}
   return r.json();
 }
 const safe=p=>p.then(v=>v,e=>({__err:e.message}));
@@ -234,8 +234,8 @@ async function loadRepos(){
 
 const trafficOf=repo=>memo('t:'+repo,async()=>{
   const [info,views,clones]=await Promise.all([gh('repos/'+repo),priv(`repos/${repo}/traffic/views`),priv(`repos/${repo}/traffic/clones`)]);
-  const locked=!!(views.__err||clones.__err),m=series(views,clones);
-  return {repo,info,views,clones,locked,m,hist:locked?histOf(repo):saveHist(repo,m)};
+  const locked=!!(views.__err||clones.__err),why=views.__err||clones.__err||'',m=series(views,clones);
+  return {repo,info,views,clones,locked,why,m,hist:locked?histOf(repo):saveHist(repo,m)};
 });
 const extrasOf=repo=>memo('x:'+repo,()=>Promise.all([priv(`repos/${repo}/traffic/popular/referrers`),priv(`repos/${repo}/traffic/popular/paths`),safe(gh(`repos/${repo}/stargazers?per_page=100`,'application/vnd.github.star+json')),safe(gh(`repos/${repo}/forks?per_page=100&sort=newest`)),safe(gh(`repos/${repo}/releases?per_page=100`))]));
 const totals=(H,D,k)=>D.reduce((a,d)=>a+(H[d]?.[k]||0),0);
@@ -258,16 +258,16 @@ async function renderPrimary(){
   const gap=cov<D.length?` ${D.length-cov} of ${D.length} days have no saved data (grey).`:'';
   if(t.locked&&!cov){
     $('#headline').textContent=`${name}: ${fmt(t.info.stargazers_count)} stars, ${fmt(t.info.forks_count)} forks`;
-    $('#lede').textContent=token?'GitHub refused traffic data for this token. Edit the token: set Repository access to “Only select repositories” (your public repos) and Administration → Read-only, then press Refresh.':'Add a read-only GitHub token to see views and clones. Public numbers are shown below.';
+    $('#lede').textContent=token?`GitHub refused traffic data for this token: ${t.why}. Edit the token: Repository access “Only select repositories” including ${name}, and Administration → Read-only. Then clear the token box, paste the token and press Refresh.`:'Add a read-only GitHub token to see views and clones. Public numbers are shown below.';
   }else{
     $('#headline').textContent=`${name}: ${fmt(totals(H,D,'c'))} clones and ${fmt(totals(H,D,'v'))} page views ${rangePhrase(D)}`;
     const peak=D.reduce((a,d)=>((H[d]?.c||0)+(H[d]?.v||0))>((H[a]?.c||0)+(H[a]?.v||0))?d:a,D[0]);
     $('#lede').textContent=((H[peak]?.c||H[peak]?.v)?`Busiest day: ${short(peak)}, with ${fmt(H[peak].c)} clones and ${fmt(H[peak].v)} views.`:'No traffic recorded in this range.')+gap;
   }
   const k=[
-    ['Page views',t.locked&&!cov?'—':fmt(totals(H,D,'v')),t.locked&&!cov?'needs token':`${cov} of ${D.length} days with data · `+chg('v')],
-    ['Clones',t.locked&&!cov?'—':fmt(totals(H,D,'c')),t.locked&&!cov?'needs token':`${cov} of ${D.length} days with data · `+chg('c')],
-    ['Unique, GitHub’s 14 days',t.locked?'—':fmt(t.clones.uniques),t.locked?'needs token':`cloners · ${fmt(t.views.uniques)} unique visitor${t.views.uniques===1?'':'s'}`],
+    ['Page views',t.locked&&!cov?'—':fmt(totals(H,D,'v')),t.locked&&!cov?(token?'token has no traffic access':'needs token'):`${cov} of ${D.length} days with data · `+chg('v')],
+    ['Clones',t.locked&&!cov?'—':fmt(totals(H,D,'c')),t.locked&&!cov?(token?'token has no traffic access':'needs token'):`${cov} of ${D.length} days with data · `+chg('c')],
+    ['Unique, GitHub’s 14 days',t.locked?'—':fmt(t.clones.uniques),t.locked?(token?'token has no traffic access':'needs token'):`cloners · ${fmt(t.views.uniques)} unique visitor${t.views.uniques===1?'':'s'}`],
     ['Stars',fmt(t.info.stargazers_count),'all time'],
     ['Forks',fmt(t.info.forks_count),'all time']
   ];
@@ -323,7 +323,7 @@ const rerender=()=>{store.set('ghi:range',JSON.stringify({r:$('#range').value,f:
 $('#token').value=token?'••••••••':'';
 $('#pubonly').checked=store.get('ghi:pubonly')!=='0';
 $('#pubonly').addEventListener('change',e=>{store.set('ghi:pubonly',e.target.checked?'1':'0');refresh(true)});
-$('#form').addEventListener('submit',e=>{e.preventDefault();const v=$('#token').value.trim();if(v&&!v.startsWith('•')){token=v;store.set('ghi:token',v);$('#token').value='••••••••'}refresh(true)});
+$('#form').addEventListener('submit',e=>{e.preventDefault();const v=$('#token').value.replace(/•/g,'').trim();if(v){token=v;store.set('ghi:token',v);$('#token').value='••••••••'}refresh(true)});
 $('#forget').addEventListener('click',()=>{token='';store.del('ghi:token');$('#token').value='';setStatus('Token removed from this browser.')});
 $('#repo').addEventListener('change',()=>refresh(false));
 $('#chips').addEventListener('change',()=>renderCompare().catch(fail));
