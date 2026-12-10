@@ -77,6 +77,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;background:var(--panel);
     <label>Owner<input id="owner" value="qadirsuh" autocomplete="off" spellcheck="false" size="14"></label>
     <label>Repository<select id="repo"><option>Loading…</option></select></label>
     <label>GitHub token (read-only, stays in this browser)<input id="token" type="password" placeholder="github_pat_…" autocomplete="off" size="26"></label>
+    <label class="chip" style="align-self:end"><input type="checkbox" id="pubonly" checked>Public repos only</label>
     <button class="go" type="submit">Refresh</button>
     <button type="button" id="forget">Forget token</button>
   </form>
@@ -115,7 +116,7 @@ pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;background:var(--panel);
     <summary>How to make a read-only token (2 minutes)</summary>
     <ol>
       <li>Open <a href="https://github.com/settings/personal-access-tokens/new">github.com/settings/personal-access-tokens/new</a> (fine-grained token).</li>
-      <li>Repository access: <b>All repositories</b>, or <b>Only select repositories</b>. Not “Public repositories”: that option can’t read traffic.</li>
+      <li>Repository access: <b>Only select repositories</b> and pick your public repos (or <b>All repositories</b>). Not “Public repositories”: GitHub doesn’t let that option read traffic.</li>
       <li>Repository permissions: <b>Administration → Read-only</b>. That's what GitHub requires for traffic. Metadata read-only is added automatically.</li>
       <li>Generate it, paste it in the token box above and press Refresh. It is stored only in this browser's local storage and sent only to api.github.com.</li>
     </ol>
@@ -185,7 +186,8 @@ async function loadRepos(){
   let list=[];
   if(token){const me=await safe(gh('user'));if(!me.__err&&me.login.toLowerCase()===owner.toLowerCase())list=await safe(gh('user/repos?affiliation=owner&sort=pushed&per_page=100'))}
   if(!list.length||list.__err)list=await gh(`users/${encodeURIComponent(owner)}/repos?sort=pushed&per_page=100`);
-  repos=list.filter(r=>!r.fork||r.stargazers_count).map(r=>r.full_name);
+  const pub=$('#pubonly').checked;
+  repos=list.filter(r=>(!r.fork||r.stargazers_count)&&!(pub&&r.private)).map(r=>r.full_name);
   const saved=store.get('ghi:repo'),def=repos.find(r=>r===saved)||repos.find(r=>r.endsWith('/ai-rj-show-generator'))||repos[0];
   $('#repo').innerHTML=repos.map(r=>`<option ${r===def?'selected':''}>${esc(r)}</option>`).join('')||'<option>No repositories</option>';
   let cmp;try{cmp=JSON.parse(store.get('ghi:cmp:'+owner)||'null')}catch{}
@@ -258,6 +260,8 @@ async function refresh(full){
   catch(e){setStatus('Could not load: '+e.message+(e.status===403&&!token?' (GitHub limits anonymous use to 60 calls an hour; add a token)':''))}
 }
 $('#token').value=token?'••••••••':'';
+$('#pubonly').checked=store.get('ghi:pubonly')!=='0';
+$('#pubonly').addEventListener('change',e=>{store.set('ghi:pubonly',e.target.checked?'1':'0');refresh(true)});
 $('#form').addEventListener('submit',e=>{e.preventDefault();const v=$('#token').value.trim();if(v&&!v.startsWith('•')){token=v;store.set('ghi:token',v);$('#token').value='••••••••'}refresh(true)});
 $('#forget').addEventListener('click',()=>{token='';store.del('ghi:token');$('#token').value='';setStatus('Token removed from this browser.')});
 $('#repo').addEventListener('change',()=>renderPrimary().catch(e=>setStatus('Could not load: '+e.message)));
